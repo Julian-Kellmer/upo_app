@@ -184,17 +184,28 @@ export function useDeletePhoto(albumId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ photoId, storageUrl }) => {
-      const marker = "/object/public/photos/";
-      const idx = storageUrl?.indexOf(marker) ?? -1;
-      if (idx >= 0) {
-        const path = storageUrl.slice(idx + marker.length);
-        await supabase.storage.from("photos").remove([path]);
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      const WORKER_URL = process.env.EXPO_PUBLIC_WORKER_URL;
+      const R2_BASE = process.env.EXPO_PUBLIC_R2_PUBLIC_URL;
+
+      if (token && WORKER_URL && R2_BASE && storageUrl?.startsWith(R2_BASE)) {
+        const key = storageUrl.replace(`${R2_BASE}/`, '');
+        await fetch(`${WORKER_URL}/delete`, {
+          method: 'DELETE',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ key }),
+        });
       }
-      const { error } = await supabase.from("photos").delete().eq("id", photoId);
+
+      const { error } = await supabase.from('photos').delete().eq('id', photoId);
       if (error) throw new Error(error.message);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["photos", albumId] });
+      qc.invalidateQueries({ queryKey: ['photos', albumId] });
     },
   });
 }
