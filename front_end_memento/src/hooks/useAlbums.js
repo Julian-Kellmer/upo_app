@@ -207,33 +207,41 @@ export function useUploadPhotos() {
       const MAX_SIZE = 50 * 1024 * 1024;
       const results = [];
 
+      const { data: { session } } = await supabase.auth.getSession();
+      const token = session?.access_token;
+      if (!token) throw new Error('No hay sesión activa.');
+
+      const WORKER_URL = process.env.EXPO_PUBLIC_WORKER_URL;
+
       for (const photo of photos) {
         if (photo.fileSize && photo.fileSize > MAX_SIZE) {
-          throw new Error("Un archivo supera el límite de 50 MB.");
+          throw new Error('Un archivo supera el límite de 50 MB.');
         }
 
-        const ext = (photo.uri.split(".").pop() ?? "jpg").split("?")[0].toLowerCase();
+        const ext = (photo.uri.split('.').pop() ?? 'jpg').split('?')[0].toLowerCase();
         const mimeType = photo.mimeType ?? `image/${ext}`;
-        const media_type = mimeType.startsWith("video/") ? "video" : "photo";
+        const media_type = mimeType.startsWith('video/') ? 'video' : 'photo';
         const storagePath = `albums/${albumId}/${uuidv4()}.${ext}`;
 
         const arrayBuffer = await fetch(photo.uri).then((r) => r.arrayBuffer());
 
-        const { error: uploadErr } = await supabase.storage
-          .from("photos")
-          .upload(storagePath, arrayBuffer, { contentType: mimeType, upsert: false });
-        if (uploadErr) throw new Error(uploadErr.message);
+        const res = await fetch(`${WORKER_URL}/upload`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': mimeType,
+            'X-File-Path': storagePath,
+          },
+          body: arrayBuffer,
+        });
+        if (!res.ok) throw new Error(`Error al subir el archivo: ${res.status}`);
+        const { url: publicUrl } = await res.json();
 
-        const { data: { publicUrl } } = supabase.storage
-          .from("photos")
-          .getPublicUrl(storagePath);
-
-        const taken_at = media_type === "photo"
-          ? parseExifDate(photo.exif?.DateTimeOriginal)
-          : null;
+        const taken_at =
+          media_type === 'photo' ? parseExifDate(photo.exif?.DateTimeOriginal) : null;
 
         const { data, error: dbErr } = await supabase
-          .from("photos")
+          .from('photos')
           .insert({
             album_id: albumId,
             uploader_id: user.id,
@@ -250,8 +258,8 @@ export function useUploadPhotos() {
       return results;
     },
     onSuccess: (_, { albumId }) => {
-      qc.invalidateQueries({ queryKey: ["albums", albumId, "photos"] });
-      qc.invalidateQueries({ queryKey: ["photos", albumId] });
+      qc.invalidateQueries({ queryKey: ['albums', albumId, 'photos'] });
+      qc.invalidateQueries({ queryKey: ['photos', albumId] });
     },
   });
 }
