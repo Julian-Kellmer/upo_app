@@ -212,6 +212,7 @@ export function useUploadPhotos() {
       if (!token) throw new Error('No hay sesión activa.');
 
       const WORKER_URL = process.env.EXPO_PUBLIC_WORKER_URL;
+      if (!WORKER_URL) throw new Error('WORKER_URL no configurada.');
 
       for (const photo of photos) {
         if (photo.fileSize && photo.fileSize > MAX_SIZE) {
@@ -235,7 +236,14 @@ export function useUploadPhotos() {
           body: arrayBuffer,
         });
         if (!res.ok) throw new Error(`Error al subir el archivo: ${res.status}`);
-        const { url: publicUrl } = await res.json();
+        let uploadJson;
+        try {
+          uploadJson = await res.json();
+        } catch {
+          throw new Error('Respuesta inesperada del servidor al subir el archivo.');
+        }
+        const publicUrl = uploadJson?.url;
+        if (!publicUrl) throw new Error('El servidor no devolvió una URL válida.');
 
         const taken_at =
           media_type === 'photo' ? parseExifDate(photo.exif?.DateTimeOriginal) : null;
