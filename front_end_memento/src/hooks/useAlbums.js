@@ -184,8 +184,8 @@ export function useDeletePhoto(albumId) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ photoId, storageUrl }) => {
-      const { data: { session } } = await supabase.auth.getSession();
-      const token = session?.access_token;
+      const { data } = await supabase.auth.getSession();
+      const token = data?.session?.access_token;
       const WORKER_URL = process.env.EXPO_PUBLIC_WORKER_URL;
       const R2_BASE = process.env.EXPO_PUBLIC_R2_PUBLIC_URL;
 
